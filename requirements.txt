@@ -1,7 +1,0 @@
-google-adk
-fastapi
-uvicorn
-SpeechRecognition
-gtts
-pydub
-python-dotenv
