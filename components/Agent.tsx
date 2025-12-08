@@ -400,12 +400,13 @@ const Agent = ({
         setCallStatus(CallStatus.CONNECTING);
 
         // ✅ FIXED for new VAPI (2025)
-        await vapi.workflows[process.env.NEXT_PUBLIC_VAPI_WORKFLOW_ID!].start({
-            variables: {
+        await vapi.start(process.env.NEXT_PUBLIC_VAPI_WORKFLOW_ID!, {
+            variableValues: {
                 username: userName,
                 userid: userId,
-            },
+            }
         });
+
     };
 
     const handleDisconnect = () => {
