@@ -130,3 +130,31 @@ export async function isAuthenticated() {
     const user = await getCurrentUser();
     return !!user;// for no user ! on it is true and then ! gives false
 }
+
+export async function getInterviewByUserId(userId:string):Promise<Interview[]|null>{
+    const interviews=await db
+        .collection("interviews")
+        .where('user_id','==', userId)
+        .orderBy('createdAt', 'desc')
+        .get();
+    return interviews.docs.map((doc)=>({
+        id: doc.id,
+        ...doc.data()
+    })) as Interview[];
+}
+
+export async function getILatestInterviews(params:GetLatestInterviewsParams):Promise<Interview[]|null>{
+    const{userId,limit=20}=params;
+
+    const interviews=await db
+        .collection("interviews")
+        .orderBy('createdAt', 'desc')
+        .where('finalised','==', true)
+        .where('user_id','!=', userId)
+        .limit(limit)
+        .get();
+    return interviews.docs.map((doc)=>({
+        id: doc.id,
+        ...doc.data()
+    })) as Interview[];
+}
