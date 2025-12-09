@@ -245,45 +245,109 @@
 //         }, { status: 200 });
 //     }
 // }
+// import { generateObject } from "ai";
+// import { google } from "@ai-sdk/google";
+// import { z } from "zod";
+// import { db } from "@/firebase/admin";
+// import { getRandomInterviewCover } from "@/lib/utils";
+//
+// export const maxDuration = 30;
+//
+// export async function POST(request: Request) {
+//     try {
+//         const body = await request.json();
+//         const { type, role, level, techstack, amount, userid } = body;
+//
+//         // ⚡ FIX 1: Use the correct model name '-001'
+//         // This prevents "Model not found" errors
+//         const result = await generateObject({
+//             model: google("gemini-2.5-flash"),
+//
+//             // ⚡ FIX 2: Strict JSON Schema
+//             // This prevents "JSON.parse" crashes
+//             schema: z.object({
+//                 questions: z.array(z.string()),
+//             }),
+//
+//             system: `You are a technical interviewer. Generate ${amount || 5} ${level} ${type} interview questions for a ${role} using ${techstack}. Keep questions concise. No markdown.`,
+//
+//             prompt: "Generate questions now.",
+//         });
+//
+//         const questionsList = result.object.questions;
+//
+//         // Construct the interview object
+//         const interview = {
+//             role: role,
+//             type: type,
+//             level: level,
+//             techstack: typeof techstack === 'string' ? techstack.split(",") : techstack,
+//             questions: questionsList,
+//             userId: userid,
+//             finalized: true,
+//             coverImage: getRandomInterviewCover(),
+//             createdAt: new Date().toISOString(),
+//         };
+//
+//         // Save to Firebase
+//         await db.collection("interviews").add(interview);
+//
+//         return Response.json({
+//             success: true,
+//             result: `I have generated ${questionsList.length} questions for the ${role} role. Ready to begin?`
+//         }, { status: 200 });
+//
+//     } catch (error: any) {
+//         console.error("GENERATION_ERROR:", error);
+//
+//         // Return the actual error message so we can debug Vapi logs if needed
+//         return Response.json({
+//             success: false,
+//             result: `Error: ${error.message}`
+//         }, { status: 200 });
+//     }
+// }
+//
+// export async function GET() {
+//     return Response.json({ success: true, message: "VAPI Generator Endpoint Active" }, { status: 200 });
+// }
 import { generateObject } from "ai";
 import { google } from "@ai-sdk/google";
 import { z } from "zod";
 import { db } from "@/firebase/admin";
 import { getRandomInterviewCover } from "@/lib/utils";
+import { v4 as uuidv4 } from 'uuid'; // Optional: if you want true UUIDs, or just use crypto below
 
 export const maxDuration = 30;
 
 export async function POST(request: Request) {
     try {
         const body = await request.json();
+        // Destructure inputs
         const { type, role, level, techstack, amount, userid } = body;
 
-        // ⚡ FIX 1: Use the correct model name '-001'
-        // This prevents "Model not found" errors
-        const result = await generateObject({
-            model: google("gemini-2.5-flash"),
+        // ⚡ FIX: Generate a User ID if one wasn't passed
+        // This handles Guest users or Vapi errors gracefully
+        const finalUserId = userid || `guest_${new Date().getTime()}`;
 
-            // ⚡ FIX 2: Strict JSON Schema
-            // This prevents "JSON.parse" crashes
+        const result = await generateObject({
+            model: google("gemini-2.5-flash"), // Keeping your working 2.5 model
             schema: z.object({
                 questions: z.array(z.string()),
             }),
-
             system: `You are a technical interviewer. Generate ${amount || 5} ${level} ${type} interview questions for a ${role} using ${techstack}. Keep questions concise. No markdown.`,
-
             prompt: "Generate questions now.",
         });
 
         const questionsList = result.object.questions;
 
-        // Construct the interview object
         const interview = {
             role: role,
             type: type,
             level: level,
             techstack: typeof techstack === 'string' ? techstack.split(",") : techstack,
             questions: questionsList,
-            userId: userid,
+            userId: finalUserId, // ✅ Uses the fallback if needed
             finalized: true,
             coverImage: getRandomInterviewCover(),
             createdAt: new Date().toISOString(),
@@ -299,8 +363,6 @@ export async function POST(request: Request) {
 
     } catch (error: any) {
         console.error("GENERATION_ERROR:", error);
-
-        // Return the actual error message so we can debug Vapi logs if needed
         return Response.json({
             success: false,
             result: `Error: ${error.message}`

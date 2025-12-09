@@ -67,7 +67,9 @@ export async function createFeedback(params: CreateFeedbackParams) {
 }
 
 export async function getInterviewById(id: string): Promise<Interview | null> {
-    const interview = await db.collection("interviews").doc(id).get();
+    const interview = await db
+        .collection("interviews")
+        .doc(id).get();
 
     return interview.data() as Interview | null;
 }
@@ -92,7 +94,7 @@ export async function getFeedbackByInterviewId(
 
 export async function getLatestInterviews(
     params: GetLatestInterviewsParams
-): Promise<Interview[] | null> {
+    ): Promise<Interview[] | null> {
     const { userId, limit = 20 } = params;
 
     const interviews = await db
