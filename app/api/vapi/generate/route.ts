@@ -203,7 +203,7 @@ export async function POST(request: Request) {
 
         // 1. Generate Questions
         const result = await generateObject({
-            model: google("gemini-1.5-flash"),
+            model: google("gemini-1.5-flash-001"),
             schema: z.object({
                 questions: z.array(z.string()),
             }),
