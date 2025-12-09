@@ -188,6 +188,63 @@
 // export async function GET() {
 //     return Response.json({ success: true, data: "VAPI Generator Endpoint Ready" }, { status: 200 });
 // }
+// import { generateObject } from "ai";
+// import { google } from "@ai-sdk/google";
+// import { z } from "zod";
+// import { db } from "@/firebase/admin";
+// import { getRandomInterviewCover } from "@/lib/utils";
+//
+// export const maxDuration = 30;
+//
+// export async function POST(request: Request) {
+//     try {
+//         const body = await request.json();
+//         const { type, role, level, techstack, amount, userid } = body;
+//
+//         // 1. Generate Questions
+//         const result = await generateObject({
+//             model: google("gemini-1.5-flash-001"),
+//             schema: z.object({
+//                 questions: z.array(z.string()),
+//             }),
+//             system: `You are a technical interviewer. Generate ${amount || 5} ${level} ${type} interview questions for a ${role} using ${techstack}. Keep questions concise. No markdown.`,
+//             prompt: "Generate questions now.",
+//         });
+//
+//         const questionsList = result.object.questions;
+//
+//         // 2. Prepare Data
+//         const interview = {
+//             role: role,
+//             type: type,
+//             level: level,
+//             techstack: typeof techstack === 'string' ? techstack.split(",") : techstack,
+//             questions: questionsList,
+//             userId: userid,
+//             finalized: true,
+//             coverImage: getRandomInterviewCover(),
+//             createdAt: new Date().toISOString(),
+//         };
+//
+//         // 3. Write to Firebase
+//         // ⚠️ THIS IS LIKELY WHERE IT FAILS
+//         await db.collection("interviews").add(interview);
+//
+//         return Response.json({
+//             success: true,
+//             result: `I have generated ${questionsList.length} questions for the ${role} role.`
+//         }, { status: 200 });
+//
+//     } catch (error: any) {
+//         console.error("GENERATION_ERROR:", error);
+//
+//         // 🚨 DEBUG MODE: Sending the REAL error to Vapi so we can see it
+//         return Response.json({
+//             success: false,
+//             result: `Error: ${error.message || "Unknown backend error"}`
+//         }, { status: 200 });
+//     }
+// }
 import { generateObject } from "ai";
 import { google } from "@ai-sdk/google";
 import { z } from "zod";
@@ -201,19 +258,25 @@ export async function POST(request: Request) {
         const body = await request.json();
         const { type, role, level, techstack, amount, userid } = body;
 
-        // 1. Generate Questions
+        // ⚡ FIX 1: Use the correct model name '-001'
+        // This prevents "Model not found" errors
         const result = await generateObject({
             model: google("gemini-1.5-flash-001"),
+
+            // ⚡ FIX 2: Strict JSON Schema
+            // This prevents "JSON.parse" crashes
             schema: z.object({
                 questions: z.array(z.string()),
             }),
+
             system: `You are a technical interviewer. Generate ${amount || 5} ${level} ${type} interview questions for a ${role} using ${techstack}. Keep questions concise. No markdown.`,
+
             prompt: "Generate questions now.",
         });
 
         const questionsList = result.object.questions;
 
-        // 2. Prepare Data
+        // Construct the interview object
         const interview = {
             role: role,
             type: type,
@@ -226,22 +289,25 @@ export async function POST(request: Request) {
             createdAt: new Date().toISOString(),
         };
 
-        // 3. Write to Firebase
-        // ⚠️ THIS IS LIKELY WHERE IT FAILS
+        // Save to Firebase
         await db.collection("interviews").add(interview);
 
         return Response.json({
             success: true,
-            result: `I have generated ${questionsList.length} questions for the ${role} role.`
+            result: `I have generated ${questionsList.length} questions for the ${role} role. Ready to begin?`
         }, { status: 200 });
 
     } catch (error: any) {
         console.error("GENERATION_ERROR:", error);
 
-        // 🚨 DEBUG MODE: Sending the REAL error to Vapi so we can see it
+        // Return the actual error message so we can debug Vapi logs if needed
         return Response.json({
             success: false,
-            result: `Error: ${error.message || "Unknown backend error"}`
+            result: `Error: ${error.message}`
         }, { status: 200 });
     }
+}
+
+export async function GET() {
+    return Response.json({ success: true, message: "VAPI Generator Endpoint Active" }, { status: 200 });
 }

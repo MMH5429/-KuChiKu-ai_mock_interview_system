@@ -490,6 +490,209 @@
 // };
 //
 // export default Agent;
+// "use client";
+//
+// import Image from "next/image";
+// import { useState, useEffect } from "react";
+// import { useRouter } from "next/navigation";
+//
+// import { cn } from "@/lib/utils";
+// import { vapi } from "@/lib/vapi.sdk";
+// // import { interviewer } from "@/constants";
+// // import { createFeedback } from "@/lib/actions/general.action";
+//
+// enum CallStatus {
+//     INACTIVE = "INACTIVE",
+//     CONNECTING = "CONNECTING",
+//     ACTIVE = "ACTIVE",
+//     FINISHED = "FINISHED",
+// }
+//
+// interface SavedMessage {
+//     role: "user" | "system" | "assistant";
+//     content: string;
+// }
+//
+// interface AgentProps {
+//     userName: string;
+//     userId: string;
+//     type?: string;
+//     questions?: string[];
+// }
+//
+// const Agent = ({
+//                    userName,
+//                    userId,
+//                    type,
+//                    questions,
+//                }: AgentProps) => {
+//     const router = useRouter();
+//     const [callStatus, setCallStatus] = useState<CallStatus>(CallStatus.INACTIVE);
+//     const [messages, setMessages] = useState<SavedMessage[]>([]);
+//     const [isSpeaking, setIsSpeaking] = useState(false);
+//
+//     // --- 1. HANDLE VAPI EVENTS ---
+//     useEffect(() => {
+//         const onCallStart = () => setCallStatus(CallStatus.ACTIVE);
+//         const onCallEnd = () => setCallStatus(CallStatus.FINISHED);
+//
+//         const onMessage = (message: any) => {
+//             // Only capture final transcripts to avoid flickering
+//             if (
+//                 message.type === "transcript" &&
+//                 message.transcriptType === "final"
+//             ) {
+//                 const newMessage: SavedMessage = {
+//                     role: message.role,
+//                     content: message.transcript,
+//                 };
+//                 setMessages((prev) => [...prev, newMessage]);
+//             }
+//         };
+//
+//         const onSpeechStart = () => setIsSpeaking(true);
+//         const onSpeechEnd = () => setIsSpeaking(false);
+//
+//         const onError = (error: any) => {
+//             console.error("Vapi Error:", error);
+//         };
+//
+//         // Attach Listeners
+//         vapi.on("call-start", onCallStart);
+//         vapi.on("call-end", onCallEnd);
+//         vapi.on("message", onMessage);
+//         vapi.on("speech-start", onSpeechStart);
+//         vapi.on("speech-end", onSpeechEnd);
+//         vapi.on("error", onError);
+//
+//         // Cleanup Listeners
+//         return () => {
+//             vapi.off("call-start", onCallStart);
+//             vapi.off("call-end", onCallEnd);
+//             vapi.off("message", onMessage);
+//             vapi.off("speech-start", onSpeechStart);
+//             vapi.off("speech-end", onSpeechEnd);
+//             vapi.off("error", onError);
+//         };
+//     }, []);
+//
+//     // --- 2. SAFE REDIRECT WHEN FINISHED ---
+//     useEffect(() => {
+//         if (callStatus === CallStatus.FINISHED) {
+//             // We add a 1-second delay so the user sees "Call Ended" state first.
+//             const timer = setTimeout(() => {
+//                 // ⚡ FIX: Redirect to Dashboard instead of specific ID
+//                 // The frontend doesn't know the new interview ID yet, so we go to the list.
+//                 router.push("/dashboard");
+//             }, 1000);
+//
+//             return () => clearTimeout(timer);
+//         }
+//     }, [callStatus, router]);
+//
+//     const handleCall = async () => {
+//         setCallStatus(CallStatus.CONNECTING);
+//         try {
+//             await vapi.start(process.env.NEXT_PUBLIC_VAPI_WORKFLOW_ID!, {
+//                 variableValues: {
+//                     username: userName,
+//                     userid: userId,
+//                 },
+//             });
+//         } catch (err) {
+//             console.error("Failed to start call", err);
+//             setCallStatus(CallStatus.INACTIVE);
+//         }
+//     };
+//
+//     const handleDisconnect = () => {
+//         vapi.stop();
+//     };
+//
+//     const latestMessage = messages[messages.length - 1]?.content;
+//     const isCallInactiveOrFinished =
+//         callStatus === CallStatus.INACTIVE || callStatus === CallStatus.FINISHED;
+//
+//     return (
+//         <>
+//             <div className="call-view">
+//                 {/* AI Interviewer Card */}
+//                 <div className="card-interviewer">
+//                     <div className="avatar">
+//                         <Image
+//                             src="/ai-avatar.png"
+//                             alt="AI Interviewer"
+//                             width={65}
+//                             height={54}
+//                             className="object-cover"
+//                         />
+//                         {isSpeaking && <span className="animate-speak" />}
+//                     </div>
+//                     <h3>AI Interviewer</h3>
+//                 </div>
+//
+//                 {/* User Profile Card */}
+//                 <div className="card-border">
+//                     <div className="card-content">
+//                         <Image
+//                             src="/user-avatar.png"
+//                             alt="User"
+//                             width={120}
+//                             height={120}
+//                             className="rounded-full object-cover size-[120px]"
+//                         />
+//                         <h3>{userName}</h3>
+//                     </div>
+//                 </div>
+//             </div>
+//
+//             {/* Transcript Bubble */}
+//             {latestMessage && (
+//                 <div className="transcript-border">
+//                     <div className="transcript">
+//                         <p
+//                             // Using length ensures animation replays even if text is same
+//                             key={messages.length}
+//                             className={cn(
+//                                 "transition-opacity duration-500 opacity-0",
+//                                 "animate-fadeIn opacity-100"
+//                             )}
+//                         >
+//                             {latestMessage}
+//                         </p>
+//                     </div>
+//                 </div>
+//             )}
+//
+//             {/* Controls */}
+//             <div className="w-full flex justify-center mt-6">
+//                 {callStatus !== "ACTIVE" ? (
+//                     <button
+//                         className="relative btn-call"
+//                         onClick={handleCall}
+//                         disabled={callStatus === CallStatus.CONNECTING}
+//                     >
+//             <span
+//                 className={cn(
+//                     "absolute animate-ping rounded-full opacity-75",
+//                     callStatus !== "CONNECTING" && "hidden"
+//                 )}
+//             />
+//                         <span className="relative">
+//               {isCallInactiveOrFinished ? "Start Interview" : "Connecting..."}
+//             </span>
+//                     </button>
+//                 ) : (
+//                     <button className="btn-disconnect" onClick={handleDisconnect}>
+//                         End Interview
+//                     </button>
+//                 )}
+//             </div>
+//         </>
+//     );
+// };
+//
+// export default Agent;
 "use client";
 
 import Image from "next/image";
@@ -498,8 +701,6 @@ import { useRouter } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 import { vapi } from "@/lib/vapi.sdk";
-// import { interviewer } from "@/constants";
-// import { createFeedback } from "@/lib/actions/general.action";
 
 enum CallStatus {
     INACTIVE = "INACTIVE",
@@ -576,13 +777,12 @@ const Agent = ({
         };
     }, []);
 
-    // --- 2. SAFE REDIRECT WHEN FINISHED ---
+    // --- 2. THE CRITICAL FIX IS HERE ---
+    // Old code redirected to `/interview/${undefined}` -> CRASH
+    // This new code redirects to `/dashboard` -> SUCCESS
     useEffect(() => {
         if (callStatus === CallStatus.FINISHED) {
-            // We add a 1-second delay so the user sees "Call Ended" state first.
             const timer = setTimeout(() => {
-                // ⚡ FIX: Redirect to Dashboard instead of specific ID
-                // The frontend doesn't know the new interview ID yet, so we go to the list.
                 router.push("/dashboard");
             }, 1000);
 
@@ -651,7 +851,6 @@ const Agent = ({
                 <div className="transcript-border">
                     <div className="transcript">
                         <p
-                            // Using length ensures animation replays even if text is same
                             key={messages.length}
                             className={cn(
                                 "transition-opacity duration-500 opacity-0",
