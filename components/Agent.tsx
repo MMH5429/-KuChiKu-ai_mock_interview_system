@@ -783,7 +783,7 @@ const Agent = ({
     useEffect(() => {
         if (callStatus === CallStatus.FINISHED) {
             const timer = setTimeout(() => {
-                router.push("/dashboard");
+                router.push("/");
             }, 1000);
 
             return () => clearTimeout(timer);
