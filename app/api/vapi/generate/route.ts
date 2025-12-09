@@ -261,7 +261,7 @@ export async function POST(request: Request) {
         // ⚡ FIX 1: Use the correct model name '-001'
         // This prevents "Model not found" errors
         const result = await generateObject({
-            model: google("gemini-1.5-flash-001"),
+            model: google("gemini-2.5-flash"),
 
             // ⚡ FIX 2: Strict JSON Schema
             // This prevents "JSON.parse" crashes
