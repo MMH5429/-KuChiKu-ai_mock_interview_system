@@ -1,54 +1,54 @@
-import { generateText } from "ai";
-import { google } from "@ai-sdk/google";
-
-import { db } from "@/firebase/admin";
-import { getRandomInterviewCover } from "@/lib/utils";
-
-export async function POST(request: Request) {
-    const { type, role, level, techstack, amount, userid } = await request.json();
-
-    try {
-        const { text: questions } = await generateText({
-            model: google("gemini-2.0-flash-001"),
-            prompt: `Prepare questions for a job interview.
-        The job role is ${role}.
-        The job experience level is ${level}.
-        The tech stack used in the job is: ${techstack}.
-        The focus between behavioural and technical questions should lean towards: ${type}.
-        The amount of questions required is: ${amount}.
-        Please return only the questions, without any additional text.
-        The questions are going to be read by a voice assistant so do not use "/" or "*" or any other special characters which might break the voice assistant.
-        Return the questions formatted like this:
-        ["Question 1", "Question 2", "Question 3"]
-
-        Thank you! <3
-    `,
-        });
-
-        const interview = {
-            role: role,
-            type: type,
-            level: level,
-            techstack: techstack.split(","),
-            questions: JSON.parse(questions),
-            userId: userid,
-            finalized: true,
-            coverImage: getRandomInterviewCover(),
-            createdAt: new Date().toISOString(),
-        };
-
-        await db.collection("interviews").add(interview);
-
-        return Response.json({ success: true }, { status: 200 });
-    } catch (error) {
-        console.error("Error:", error);
-        return Response.json({ success: false, error: error }, { status: 500 });
-    }
-}
-
-export async function GET() {
-    return Response.json({ success: true, data: "Thank you!" }, { status: 200 });
-}
+// import { generateText } from "ai";
+// import { google } from "@ai-sdk/google";
+//
+// import { db } from "@/firebase/admin";
+// import { getRandomInterviewCover } from "@/lib/utils";
+//
+// export async function POST(request: Request) {
+//     const { type, role, level, techstack, amount, userid } = await request.json();
+//
+//     try {
+//         const { text: questions } = await generateText({
+//             model: google("gemini-2.0-flash-001"),
+//             prompt: `Prepare questions for a job interview.
+//         The job role is ${role}.
+//         The job experience level is ${level}.
+//         The tech stack used in the job is: ${techstack}.
+//         The focus between behavioural and technical questions should lean towards: ${type}.
+//         The amount of questions required is: ${amount}.
+//         Please return only the questions, without any additional text.
+//         The questions are going to be read by a voice assistant so do not use "/" or "*" or any other special characters which might break the voice assistant.
+//         Return the questions formatted like this:
+//         ["Question 1", "Question 2", "Question 3"]
+//
+//         Thank you! <3
+//     `,
+//         });
+//
+//         const interview = {
+//             role: role,
+//             type: type,
+//             level: level,
+//             techstack: techstack.split(","),
+//             questions: JSON.parse(questions),
+//             userId: userid,
+//             finalized: true,
+//             coverImage: getRandomInterviewCover(),
+//             createdAt: new Date().toISOString(),
+//         };
+//
+//         await db.collection("interviews").add(interview);
+//
+//         return Response.json({ success: true }, { status: 200 });
+//     } catch (error) {
+//         console.error("Error:", error);
+//         return Response.json({ success: false, error: error }, { status: 500 });
+//     }
+// }
+//
+// export async function GET() {
+//     return Response.json({ success: true, data: "Thank you!" }, { status: 200 });
+// }
 // import OpenAI from "openai";
 // import { db } from "@/firebase/admin";
 // import { getRandomInterviewCover } from "@/lib/utils";
@@ -113,3 +113,78 @@ export async function GET() {
 // export async function GET() {
 //     return Response.json({ success: true, data: "Thank you!" }, { status: 200 });
 // }
+import { generateObject } from "ai";
+import { google } from "@ai-sdk/google";
+import { z } from "zod"; // 👈 New import for strict JSON validation
+
+// Keep your existing imports so database connection stays stable
+import { db } from "@/firebase/admin";
+import { getRandomInterviewCover } from "@/lib/utils";
+
+export const maxDuration = 30; // Allow longer timeout for Vercel
+
+export async function POST(request: Request) {
+    try {
+        const body = await request.json();
+        const { type, role, level, techstack, amount, userid } = body;
+
+        // ⚡ FIX 1: Switched to 'gemini-1.5-flash'
+        // This model has a much higher rate limit than 2.0-flash-001 and prevents 429 errors.
+
+        // ⚡ FIX 2: Used 'generateObject' instead of 'generateText'
+        // This forces Gemini to return perfect JSON. No more JSON.parse() errors.
+        const result = await generateObject({
+            model: google("gemini-1.5-flash"),
+
+            // We strip out conversational fluff to save tokens
+            system: `You are a technical interviewer. Generate ${amount || 5} ${level} ${type} interview questions for a ${role} using ${techstack}. Keep questions concise. No markdown.`,
+
+            prompt: "Generate questions now.",
+
+            // Strict schema defines exactly what we want back
+            schema: z.object({
+                questions: z.array(z.string()),
+            }),
+        });
+
+        const questionsList = result.object.questions;
+
+        // Construct the interview object (Matching your existing database schema)
+        const interview = {
+            role: role,
+            type: type,
+            level: level,
+            // specific check to handle string vs array input safely
+            techstack: typeof techstack === 'string' ? techstack.split(",") : techstack,
+            questions: questionsList, // Already an array, no JSON.parse needed
+            userId: userid,
+            finalized: true,
+            coverImage: getRandomInterviewCover(),
+            createdAt: new Date().toISOString(),
+        };
+
+        // Use your existing Firebase Admin SDK method
+        await db.collection("interviews").add(interview);
+
+        // Return successful response
+        // VAPI looks for 'result' to speak, your frontend might look for 'success'
+        return Response.json({
+            success: true,
+            result: `I have generated ${questionsList.length} questions for the ${role} role.`
+        }, { status: 200 });
+
+    } catch (error) {
+        console.error("GENERATION_ERROR:", error);
+
+        // ⚡ FIX 3: Fail Gracefully
+        // We return a 200 status with a failure message so VAPI doesn't crash the call if the API hiccups.
+        return Response.json({
+            success: false,
+            result: "I am having trouble accessing the question database. Let's move on."
+        }, { status: 200 });
+    }
+}
+
+export async function GET() {
+    return Response.json({ success: true, data: "VAPI Generator Endpoint Ready" }, { status: 200 });
+}
