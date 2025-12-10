@@ -90,12 +90,19 @@
 //         const handleGenerateFeedback = async (messages: SavedMessage[]) => {
 //             console.log("handleGenerateFeedback");
 //
-//             const { success, feedbackId: id } = await createFeedback({
+//             // const { success, feedbackId: id } = await createFeedback({
+//             //     interviewId: interviewId!,
+//             //     userId: userId!,
+//             //     transcript: messages,
+//             //     feedbackId,
+//             // });
+//             const{success,feedbackId:id}=await createFeedback({
 //                 interviewId: interviewId!,
 //                 userId: userId!,
 //                 transcript: messages,
-//                 feedbackId,
-//             });
+//             })
+//
+//
 //
 //             if (success && id) {
 //                 router.push(`/interview/${interviewId}/feedback`);
@@ -224,7 +231,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 
 import { cn } from "@/lib/utils";
@@ -248,7 +255,7 @@ const Agent = ({
                    userName,
                    userId,
                    interviewId,
-                   feedbackId,
+                   feedbackId, // currently unused, but kept for compatibility
                    type,
                    questions,
                }: AgentProps) => {
@@ -257,7 +264,9 @@ const Agent = ({
     const [messages, setMessages] = useState<SavedMessage[]>([]);
     const [isSpeaking, setIsSpeaking] = useState(false);
     const [lastMessage, setLastMessage] = useState<string>("");
+    const [hasSubmittedFeedback, setHasSubmittedFeedback] = useState(false);
 
+    // --- VAPI event binding ---
     useEffect(() => {
         const onCallStart = () => {
             setCallStatus(CallStatus.ACTIVE);
@@ -267,25 +276,26 @@ const Agent = ({
             setCallStatus(CallStatus.FINISHED);
         };
 
-        const onMessage = (message: Message) => {
+        const onMessage = (message: any) => {
             if (message.type === "transcript" && message.transcriptType === "final") {
-                const newMessage = { role: message.role, content: message.transcript };
+                const newMessage: SavedMessage = {
+                    role: message.role,
+                    content: message.transcript,
+                };
                 setMessages((prev) => [...prev, newMessage]);
             }
         };
 
         const onSpeechStart = () => {
-            console.log("speech start");
             setIsSpeaking(true);
         };
 
         const onSpeechEnd = () => {
-            console.log("speech end");
             setIsSpeaking(false);
         };
 
         const onError = (error: Error) => {
-            console.log("Error:", error);
+            console.error("VAPI Error:", error);
         };
 
         vapi.on("call-start", onCallStart);
@@ -305,65 +315,101 @@ const Agent = ({
         };
     }, []);
 
+    // --- Keep last transcript line updated for UI ---
     useEffect(() => {
         if (messages.length > 0) {
             setLastMessage(messages[messages.length - 1].content);
         }
+    }, [messages]);
 
-        const handleGenerateFeedback = async (messages: SavedMessage[]) => {
-            console.log("handleGenerateFeedback");
+    // --- Feedback generation handler ---
+    const handleGenerateFeedback = useCallback(
+        async (currentMessages: SavedMessage[]) => {
+            try {
+                console.log("handleGenerateFeedback called with", currentMessages.length, "messages");
 
-            // const { success, feedbackId: id } = await createFeedback({
-            //     interviewId: interviewId!,
-            //     userId: userId!,
-            //     transcript: messages,
-            //     feedbackId,
-            // });
-            const{success,id}={
-                success:true,
-                id:'feedback-id'
-            }
+                // If you *never* want feedback for "generate" type, you can early-return here
+                if (type === "generate") {
+                    // Just go home after generation-only mode
+                    router.push("/");
+                    return;
+                }
 
-            if (success && id) {
-                router.push(`/interview/${interviewId}/feedback`);
-            } else {
-                console.log("Error saving feedback");
+                if (!interviewId || !userId) {
+                    console.error("Missing interviewId or userId, cannot save feedback");
+                    router.push("/");
+                    return;
+                }
+
+                const { success, feedbackId: id } = await createFeedback({
+                    interviewId: interviewId!,
+                    userId: userId!,
+                    transcript: currentMessages,
+                });
+
+                setHasSubmittedFeedback(true);
+
+                if (success && id) {
+                    router.push(`/interview/${interviewId}/feedback`);
+                } else {
+                    console.error("Error saving feedback");
+                    router.push("/");
+                }
+            } catch (err) {
+                console.error("handleGenerateFeedback error:", err);
                 router.push("/");
             }
-        };
+        },
+        [interviewId, router, type, userId]
+    );
 
-        if (callStatus === CallStatus.FINISHED) {
+    // --- Trigger feedback once when call finishes ---
+    useEffect(() => {
+        if (callStatus !== CallStatus.FINISHED) return;
+        if (hasSubmittedFeedback) return; // avoid duplicate calls
+
+        if (!messages.length) {
+            console.warn("Call finished but no messages captured; skipping feedback");
             if (type === "generate") {
                 router.push("/");
             } else {
-                handleGenerateFeedback(messages);
+                router.push("/");
             }
+            return;
         }
-    }, [messages, callStatus, feedbackId, interviewId, router, type, userId]);
 
+        handleGenerateFeedback(messages);
+    }, [callStatus, messages, hasSubmittedFeedback, handleGenerateFeedback, router, type]);
+
+    // --- Call controls ---
     const handleCall = async () => {
         setCallStatus(CallStatus.CONNECTING);
 
-        if (type === "generate") {
-            await vapi.start(process.env.NEXT_PUBLIC_VAPI_WORKFLOW_ID!, {
-                variableValues: {
-                    username: userName,
-                    userid: userId,
-                },
-            });
-        } else {
-            let formattedQuestions = "";
-            if (questions) {
-                formattedQuestions = questions
-                    .map((question) => `- ${question}`)
-                    .join("\n");
-            }
+        try {
+            if (type === "generate") {
+                await vapi.start(process.env.NEXT_PUBLIC_VAPI_WORKFLOW_ID!, {
+                    variableValues: {
+                        username: userName,
+                        userid: userId,
+                    },
+                });
+            } else {
+                let formattedQuestions = "";
+                if (questions && questions.length > 0) {
+                    formattedQuestions = questions
+                        .map((question) => `- ${question}`)
+                        .join("\n");
+                }
 
-            await vapi.start(interviewer, {
-                variableValues: {
-                    questions: formattedQuestions,
-                },
-            });
+                await vapi.start(interviewer, {
+                    variableValues: {
+                        questions: formattedQuestions,
+                    },
+                });
+            }
+        } catch (err) {
+            console.error("Error starting call:", err);
+            setCallStatus(CallStatus.INACTIVE);
         }
     };
 
@@ -422,23 +468,22 @@ const Agent = ({
             )}
 
             <div className="w-full flex justify-center">
-                {callStatus !== "ACTIVE" ? (
-                    <button className="relative btn-call" onClick={() => handleCall()}>
+                {callStatus !== CallStatus.ACTIVE ? (
+                    <button className="relative btn-call" onClick={handleCall}>
             <span
                 className={cn(
                     "absolute animate-ping rounded-full opacity-75",
-                    callStatus !== "CONNECTING" && "hidden"
+                    callStatus !== CallStatus.CONNECTING && "hidden"
                 )}
             />
-
                         <span className="relative">
-              {callStatus === "INACTIVE" || callStatus === "FINISHED"
+              {callStatus === CallStatus.INACTIVE || callStatus === CallStatus.FINISHED
                   ? "Call"
                   : ". . ."}
             </span>
                     </button>
                 ) : (
-                    <button className="btn-disconnect" onClick={() => handleDisconnect()}>
+                    <button className="btn-disconnect" onClick={handleDisconnect}>
                         End
                     </button>
                 )}
